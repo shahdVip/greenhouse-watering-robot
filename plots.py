@@ -28,6 +28,58 @@ def _style(ax, p):
     ax.yaxis.label.set_color(p["text"])
 
 
+# Label positions tried around each point, in points: right-up first, then the other sides.
+_LABEL_OFFSETS = [(6, 6), (-6, 6), (6, -6), (-6, -6), (0, 9), (0, -9), (9, 0), (-9, 0),
+                  (12, 12), (-12, 12), (12, -12), (-12, -12)]
+
+
+def _place_labels(fig, ax, beds, p):
+    """Label every bed (and the dock) without labels covering each other or other markers.
+
+    Greedy: for each label try the offsets in _LABEL_OFFSETS and keep the first one whose text
+    box hits nothing already placed; if every offset collides, keep the one with the least overlap.
+    Works in display pixels, so it uses the axes size the figure has right now."""
+    ax.apply_aspect()
+    to_px = ax.transData.transform
+    pt = fig.dpi / 72.0                                    # pixels per point
+
+    def box(cx, cy, w, h, dx, dy):
+        """Text box in pixels for a label anchored at offset (dx, dy) points from (cx, cy)."""
+        x0 = cx + dx * pt - (w if dx < 0 else (w / 2 if dx == 0 else 0))
+        y0 = cy + dy * pt - (h if dy < 0 else (h / 2 if dy == 0 else 0))
+        return (x0, y0, x0 + w, y0 + h)
+
+    def overlap(a, b):
+        return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+
+    r = 6 * pt                                             # marker radius in pixels
+    taken = []
+    for (x, y) in [DOCK] + [(b.x, b.y) for b in beds]:
+        cx, cy = to_px((x, y))
+        taken.append((cx - r, cy - r, cx + r, cy + r))
+
+    items = [("Dock", DOCK, 9, "normal", p["muted"])] + \
+            [(b.name, (b.x, b.y), 10, "bold", p["text"]) for b in beds]
+    for text, (x, y), size, weight, color in items:
+        cx, cy = to_px((x, y))
+        w, h = (0.62 * size * len(text) + 2) * pt, (size + 2) * pt
+        offsets = [(6, -14)] + _LABEL_OFFSETS if text == "Dock" else _LABEL_OFFSETS
+        best = None
+        for dx, dy in offsets:
+            bx = box(cx, cy, w, h, dx, dy)
+            cost = sum(overlap(bx, t) for t in taken)
+            if best is None or cost < best[0]:
+                best = (cost, dx, dy, bx)
+            if cost == 0:
+                break
+        _, dx, dy, bx = best
+        taken.append(bx)
+        ax.annotate(text, (x, y), xytext=(dx, dy), textcoords="offset points",
+                    ha="right" if dx < 0 else ("center" if dx == 0 else "left"),
+                    va="top" if dy < 0 else ("center" if dy == 0 else "bottom"),
+                    fontsize=size, fontweight=weight, color=color, zorder=6)
+
+
 def draw_route(fig, plan, palette=None):
     """x-y map of the best route: dock, every bed labelled, Water = circle, Skip = triangle."""
     p = {**PALETTE, **(palette or {})}
@@ -49,18 +101,14 @@ def draw_route(fig, plan, palette=None):
                color=p["skip"], edgecolor="white", linewidth=1.2, zorder=4)
     ax.scatter([DOCK[0]], [DOCK[1]], s=100, marker="s", color=p["dock"],
                edgecolor="white", linewidth=1.4, zorder=5)
-    for b in plan.beds:
-        ax.annotate(b.name, (b.x, b.y), xytext=(6, 6), textcoords="offset points",
-                    fontsize=10, fontweight="bold", color=p["text"], zorder=6)
-    ax.annotate("Dock", DOCK, xytext=(6, -14), textcoords="offset points",
-                fontsize=9, color=p["muted"], zorder=6)
-
     xs = [DOCK[0]] + [b.x for b in plan.beds]
     ys = [DOCK[1]] + [b.y for b in plan.beds]
     pad = max(1.0, 0.08 * max(max(xs) - min(xs), max(ys) - min(ys), 1))
     ax.set_xlim(min(xs) - pad, max(xs) + pad)
     ax.set_ylim(min(ys) - pad, max(ys) + pad)
     ax.set_aspect("equal", adjustable="box")
+
+    _place_labels(fig, ax, plan.beds, p)
     ax.set_xlabel("x (m)")
     ax.set_ylabel("y (m)")
     title = (f"Best route  •  {fmt_m(plan.anneal.best_distance)} m" if order
@@ -87,11 +135,18 @@ def draw_convergence(fig, result, palette=None):
     iters = range(len(result.current_history))
     ax.plot(iters, result.current_history, color=p["current"], lw=1.1, alpha=0.9,
             label="Current distance")
-    ax.plot(iters, result.best_history, color=p["best"], lw=2.4, label="Best distance so far")
+    # steps-post + drawn on top, so the drop from the starting distance stays visible
+    ax.plot(iters, result.best_history, color=p["best"], lw=2.4, drawstyle="steps-post",
+            zorder=3, label="Best distance so far")
+    start = result.current_history[0]
+    ax.scatter([0], [start], s=55, marker="o", color=p["best"], edgecolor="white",
+               linewidth=1.4, zorder=5, clip_on=False,
+               label=f"Start (iteration 0): {fmt_m(start)} m")
     lo, hi = min(result.best_history), max(result.current_history)
     pad = (hi - lo) * 0.08 or 1.0
     ax.set_ylim(max(0, lo - pad), hi + pad)
-    ax.set_xlim(0, max(1, len(result.current_history) - 1))
+    last = max(1, len(result.current_history) - 1)
+    ax.set_xlim(-0.02 * last, last)            # small margin so iteration 0 is not on the axis line
     ax.set_xlabel("Iteration")
     ax.set_ylabel("Distance (m)")
     ax.set_title("Convergence", color=p["text"], fontsize=12, fontweight="bold", loc="left")
