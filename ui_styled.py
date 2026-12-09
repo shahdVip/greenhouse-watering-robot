@@ -149,8 +149,8 @@ class StyledApp(ctk.CTk):
 
         top = ctk.CTkFrame(inner, fg_color="transparent")
         top.pack(fill="x")
-        ctk.CTkButton(top, text="Train & Test", image=icon("play", 18, "white"), compound="left",
-                      width=150, height=54, corner_radius=17, font=self.fonts["btn"],
+        ctk.CTkButton(top, text="Train and Test", image=icon("play", 18, "white"), compound="left",
+                      width=172, height=54, corner_radius=17, font=self.fonts["btn"],
                       fg_color=theme.GREEN, hover_color=theme.GREEN_HOVER, text_color="white",
                       command=self.train_and_test).pack(side="left")
         info = ctk.CTkFrame(top, fg_color="transparent")
@@ -182,7 +182,7 @@ class StyledApp(ctk.CTk):
                                       progress_color=theme.GREEN)
         self.bar.set(0)
         self.bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(5, 5))
-        self.hint = ctk.CTkLabel(meter, text='Click "Train & Test" to optimize weights',
+        self.hint = ctk.CTkLabel(meter, text='Click "Train and Test" to optimize weights',
                                  font=self.fonts["small"], text_color=theme.MUTED)
         self.hint.grid(row=2, column=0, sticky="w")
         self.epochs = ctk.CTkLabel(meter, text="0 epochs", font=self.fonts["mono"],
@@ -347,7 +347,7 @@ class StyledApp(ctk.CTk):
             s.pack(fill="x", padx=14, pady=(6, 16))
             self.entries[key], self.sliders[key], self.boxes[key] = e, s, box
 
-        ctk.CTkButton(inner, text="Run Bed Prediction", image=icon("drop", 18, "white"),
+        ctk.CTkButton(inner, text="Predict", image=icon("drop", 18, "white"),
                       compound="left", width=260, height=48, corner_radius=24,
                       font=self.fonts["btn"], fg_color=theme.BLUE, hover_color=theme.BLUE_HOVER,
                       text_color="white", command=self.predict).pack(pady=(20, 0))
